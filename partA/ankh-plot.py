@@ -9,7 +9,7 @@ xr1, yr1 = 0, 0
 xr2, yr2 = 1000, 0
 
 # Load calibration data
-r, z = loadtxt('ankh.csv', skiprows=1, delimiter=',').T
+r, z = loadtxt('partA/ankh.csv', skiprows=1, delimiter=',').T
 
 
 def model(r, a, b, c):
@@ -76,7 +76,7 @@ axes.plot(r, zfit, 'r-', label='Fit')
 axes.legend()
 
 # Plot postion of drone based on sensor measurements
-t, xGT, yGT, z1, z2 = loadtxt('training.csv', skiprows=1, delimiter=',').T
+t, xGT, yGT, z1, z2 = loadtxt('partA/training.csv', skiprows=1, delimiter=',').T
 
 a, b, c = params  # from your curve_fit
 

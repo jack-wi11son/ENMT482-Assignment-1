@@ -10,7 +10,7 @@ import numpy as np
 from numpy import sqrt, arctan2, zeros, array, loadtxt, cos, sin
 from ekf import EKF
 
-t, x, y, z1, z2 = loadtxt('training.csv', skiprows=1, delimiter=',').T
+t, x, y, z1, z2 = loadtxt('partA/training.csv', skiprows=1, delimiter=',').T
 dt = t[1] - t[0]  # time step from training.csv
 
 # Beacon positions
