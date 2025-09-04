@@ -9,7 +9,7 @@ See ekf.py and section 11.4.1 in ENMT482 course reader for details
 import numpy as np
 from numpy import sqrt, arctan2, zeros, array, loadtxt, cos, sin
 from ekf import EKF
-from ankh_and_dead_reckoning import model as ankh_model, inverse_model_array, get_params, dzdr, circle_intersection
+from ankh_and_dead_reckoning import model as ankh_model, inverse_model_array, get_params, dzdr, circle_intersection, plot_calibration
 import matplotlib.pyplot as plt
 
 t, x, y, z1, z2 = loadtxt('partA/training.csv', skiprows=1, delimiter=',').T
@@ -17,6 +17,7 @@ dt = t[1] - t[0]  # time step from training.csv
 
 a_s, b_s, c_s = get_params()  # sensor model parameters from ankh calibration
 print('Sensor model parameters:', a_s, b_s, c_s)
+plot_calibration()
 
 # Beacon positions
 xr1, yr1 = 0, 0
@@ -50,6 +51,7 @@ Q = q_est * np.array([
     [0.0,   dt2/2,     0.0,     dt]
 ])
 
+print("Q_estimate:", q_est)
 
 # TODO: Determine sensor noise covariance matrix R
 # distances from drone to beacons based on ground truth
@@ -58,6 +60,12 @@ r2 = np.hypot(x - xr2, y - yr2)
 
 residuals1 = z1 - ankh_model(r1, a_s, b_s, c_s)  # beacon 1
 residuals2 = z2 - ankh_model(r2, a_s, b_s, c_s)  # beacon 2
+
+print("Variance of residuals1:", np.var(residuals1))
+print("Variance of residuals2:", np.var(residuals2))
+print("Assuming noise is additive, the variance of residuals is the variance of the noise.")
+print("Mean of residuals1:", np.mean(residuals1))
+print("Mean of residuals2:", np.mean(residuals2))
 
 R = np.diag([np.var(residuals1), np.var(residuals2)])
 

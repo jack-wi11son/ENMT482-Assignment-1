@@ -3,6 +3,7 @@ from numpy import loadtxt
 import matplotlib.pyplot as plt
 from matplotlib.pyplot import subplots, show
 from scipy.optimize import curve_fit
+from ekf import EKF
 
 # Beacon positions
 xr1, yr1 = 0, 0
@@ -16,7 +17,45 @@ def model(r, a, b, c):
     r = np.asarray(r)
     return (a) * (r < 50) + (b * r + c) * (r >= 50)
 
+def dzdr(r, a, b, c):
+    # derivative of Nakh model wrt range r
+    # 0 for r < 50 (saturated), b for r >= 50
+    r = np.asarray(r)
+    return (b) * (r >= 50)
 
+def inverse_model_array(z_meas, a, b, c):
+    z_meas = np.asarray(z_meas)
+    low = (z_meas <= a)
+    high = ~low
+    r = np.zeros_like(z_meas, dtype=float)
+    r[low] = 0
+    r[high] = (z_meas[high] - c) / b
+    return r
+
+def circle_intersection(x0, y0, r0, x1, y1, r1):
+    # distance between centres
+    dx = x1 - x0
+    dy = y1 - y0
+    d = np.sqrt(dx**2 + dy**2)
+
+    # point along line between centres
+    a = (r0**2 - r1**2 + d**2) / (2*d)
+    h = np.sqrt(max(r0**2 - a**2, 0))
+
+    xm = x0 + a * dx / d
+    ym = y0 + a * dy / d
+
+    # intersection points
+    xs1 = xm + h * dy / d
+    ys1 = ym - h * dx / d
+    xs2 = xm - h * dy / d
+    ys2 = ym + h * dx / d
+
+    # pick one point (e.g., higher y)
+    if ys1 > ys2:
+        return xs1, ys1
+    else:
+        return xs2, ys2
 
 pruned_z = np.copy(z)
 pruned_r = np.copy(r)
@@ -46,11 +85,16 @@ params, cov = curve_fit(model, pruned_r, pruned_z)
 zfit = model(pruned_r, *params)
 residuals = pruned_z - zfit
 
+var_sensor = np.var(residuals)
+R = np.diag([var_sensor, var_sensor])
+
 print('Fit parameters:', params)
 print('Covariance:', cov)
 print('Residuals:', residuals)
-print("Mean of residuals:", np.mean(residuals))
-print("Variance of residuals:", np.var(residuals))
+print("Mean of residuals:", var_sensor)
+print("Variance of residuals:", var_sensor)
+print("Sensor noise covariance R:\n", R)
+
 
 # print("Meas 1, distance:", inverse_model_array(1, *params))
 # print("Meas 20, distance:", inverse_model_array(20, *params))
@@ -73,50 +117,279 @@ axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Measurement')
 axes.legend()
 
+# Plot residuals
 fig, axes = subplots(1)
 axes.plot(pruned_r, residuals, '.', label='Residuals')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Residual')
 axes.set_title('Nakh calibration residuals')
 
-# # Plot postion of drone based on sensor measurements
-# t, xGT, yGT, z1, z2 = loadtxt('partA/training.csv', skiprows=1, delimiter=',').T
+# Plot variance of residuals vs range r
+bin_edges = np.linspace(np.min(pruned_r), np.max(pruned_r), 20)
+bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+variance_per_bin = []
 
-# a, b, c = params  # from your curve_fit
+for i in range(len(bin_edges) - 1):
+    mask = (pruned_r >= bin_edges[i]) & (pruned_r < bin_edges[i+1])
+    if np.any(mask):
+        variance_per_bin.append(np.var(residuals[mask]))
+    else:
+        variance_per_bin.append(np.nan)
 
-# r1 = inverse_model_array(z1, a, b, c)  # distance to beacon 1
-# r2 = inverse_model_array(z2, a, b, c)  # distance to beacon 2
+# Fit a polynomial to the variance vs range
+valid = ~np.isnan(variance_per_bin)
+poly_coeffs = np.polyfit(bin_centers[valid], np.array(variance_per_bin)[valid], deg=2)
+poly_fit = np.polyval(poly_coeffs, bin_centers)
 
-# path_sensor_only = []
+print("Polynomial fit coefficients for variance vs range:", poly_coeffs)
 
-# for i in range(len(t)):
-#     px, py = circle_intersection(
-#         xr1, yr1, r1[i],
-#         xr2, yr2, r2[i]
-#     )
-#     path_sensor_only.append((px, py))
+def var_func(r):
+    return np.polyval(poly_coeffs, r)
 
-# path_sensor_only = np.array(path_sensor_only)
-
-# fig2, axes2 = subplots(1)
-# # Plot the sensor-only path
-# axes2.plot(path_sensor_only[:,0], path_sensor_only[:,1], '-', label="Sensor-only path")
-
-# # Plot the sensor locations as big crosses
-# axes2.scatter([xr1, xr2], [yr1, yr2], marker='x', s=200, color='red', label='Beacon locations')
-
-# # Labels & legend
-# axes2.set_xlabel("X position (m)")
-# axes2.set_ylabel("Y position (m)")
-# axes2.set_title("Sensor-only Trajectory with Beacon Locations")
-# axes2.legend()
-# axes2.axis('equal')  # Keep aspect ratio so distances look correct
-# axes2.grid(True)
+fig, axes = subplots(1)
+axes.plot(bin_centers, variance_per_bin, marker='o', linestyle='-', color='purple', label='Binned Variance')
+axes.plot(bin_centers, poly_fit, 'ro', label='Poly Fit (deg=2)')
+axes.set_xlabel('Range r (m)')
+axes.set_ylabel('Variance of Residuals')
+axes.set_title('Variance of Residuals vs Range with Poly Fit')
+axes.legend()
+axes.grid(True)
 
 
+# Plot postion of drone based on sensor measurements
+t, z1, z2 = loadtxt('partA/test.csv', skiprows=1, delimiter=',').T
+
+a, b, c = params  # from your curve_fit
+
+r1 = inverse_model_array(z1, a, b, c)  # distance to beacon 1
+r2 = inverse_model_array(z2, a, b, c)  # distance to beacon 2
+
+path_sensor_only = []
+
+for i in range(len(t)):
+    px, py = circle_intersection(
+        xr1, yr1, r1[i],
+        xr2, yr2, r2[i]
+    )
+    path_sensor_only.append((px, py))
+
+path_sensor_only = np.array(path_sensor_only)
+
+fig, axes = subplots(1)
+# Plot the sensor-only path
+axes.plot(path_sensor_only[:,0], path_sensor_only[:,1], '-', label="Sensor-only path")
+# Plot the sensor locations as big crosses
+axes.scatter([xr1, xr2], [yr1, yr2], marker='x', s=200, color='red', label='Beacon locations')
+
+
+############################################################
+# EKF now
+dt = t[1] - t[0] 
+
+# TODO: Define initial mean of state vector xv0
+xv0 = [891,89,-4,2]  # State vector: [x, y, vx, vy]
+
+# TODO: Define initial covariance of state vector P0
+P0 = np.diag([1**2, 1**2, 0.1**2, 0.1**2])
+
+# TODO: Define motion model matrix A
+A = np.array([
+    [1, 0, dt, 0],
+    [0, 1, 0, dt],
+    [0, 0, 1,  0],
+    [0, 0, 0,  1]
+])
+
+# TODO: Determine process noise covariance matrix Q
+# acc_x = np.diff(np.diff(x) / dt) / dt # DONT HAVE GROUND TRUTH
+# acc_y = np.diff(np.diff(y) / dt) / dt
+q_est = 0.002449050 # from the ankh ekf
+# q_est = 0.0001 # guess and check
 
 
 
+dt2 = dt*dt
+dt3 = dt2*dt
+Q = q_est * np.array([
+    [dt3/3,    0.0,   dt2/2,   0.0],
+    [0.0,   dt3/3,     0.0,   dt2/2],
+    [dt2/2,   0.0,      dt,    0.0],
+    [0.0,   dt2/2,     0.0,     dt]
+])
+
+
+def gv_func(xv, uv):
+    """
+    Motion model
+
+    Parameters
+    ----------
+    `xv` state vector
+    `uv` control vector
+
+    Returns
+    -------
+    `xvp` predicted state vector
+
+    """
+
+    # TODO: Return predicted state vector using motion model
+    xvp =  A @ xv
+    
+    return xvp
+
+
+def hv_func(xv):
+    """
+    Sensor model in terms of state vector
+
+    Parameters
+    ----------
+    `xv` state vector
+
+    Returns
+    -------
+    `zv` predicted measurement vector
+
+    """
+
+    # TODO: Calculate z1 and z2 using sensor model and beacon positions
+    x, y = xv[0], xv[1]
+    r1 = np.hypot(x - xr1, y - yr1)
+    r2 = np.hypot(x - xr2, y - yr2)
+    z1_hat = model(r1, a, b, c) # predicted measurement to beacon 1
+    z2_hat = model(r2, a, b, c) # predicted measurement to beacon 2
+    return np.array((z1_hat, z2_hat))
+
+
+def C_func(xv):
+    """
+    Sensor model Jacobian evaluated at state estimate
+
+    Parameters
+    ----------
+    `xv` state vector estimate to linearise about
+
+    Returns
+    -------
+    `C` Jacobian matrix evaluated at state estimate
+
+    """
+
+    # TODO: Calculate Jacobian matrix to linearise sensor model and
+    # evaluate at xv to find C.
+
+    # Jacobian of h wrt [x,y,vx,vy]
+    x, y = xv[0], xv[1]
+    # ranges
+    dx1, dy1 = x - xr1, y - yr1
+    r1 = np.hypot(dx1, dy1)
+    dx2, dy2 = x - xr2, y - yr2
+    r2 = np.hypot(dx2, dy2)
+
+    # avoid divide-by-zero
+    if r1 < 1e-6: r1 = 1e-6
+    if r2 < 1e-6: r2 = 1e-6
+
+    # chain rule: dz/dr * dr/dx, dr/dy
+    d1 = dzdr(r1, a, b, c)
+    d2 = dzdr(r2, a, b, c)
+
+    dz1_dx = d1 * (dx1 / r1)
+    dz1_dy = d1 * (dy1 / r1)
+    dz2_dx = d2 * (dx2 / r2)
+    dz2_dy = d2 * (dy2 / r2)
+
+    C = np.array([
+        [dz1_dx, dz1_dy, 0.0, 0.0],
+        [dz2_dx, dz2_dy, 0.0, 0.0]
+    ])
+
+    return C
+
+
+N = len(t)
+
+# Measurements
+measurements = np.column_stack((z1, z2))
+
+
+# There is no control input
+uv = 0
+
+ekf = EKF(xv0, P0)
+
+x_hist = np.zeros((N, 4))
+P_trace = np.zeros(N)          # for a quick scalar view of covariance growth/decay
+K_hist = np.zeros((N, 4, 2))   # store Kalman gains if ekf exposes it (fallback below)
+
+for n in range(N):
+
+    ekf.predict(uv, A, gv_func, Q)
+
+    zv = measurements[n]
+
+    # Predict ranges for current state
+    x, y = ekf.xv[0], ekf.xv[1]
+    r1_pred = np.hypot(x - xr1, y - yr1)
+    r2_pred = np.hypot(x - xr2, y - yr2)
+
+    # Adaptive measurement noise covariance
+    var1 = var_func(r1_pred)
+    var2 = var_func(r2_pred)
+    R_adaptive = np.diag([var1, var2])
+
+    # TODO: Handle measurement outliers
+    threshold = 5 # z=5 is approx 50meters
+
+    # Method 1: simple thresholding
+    # if abs(zv[0] - hv_func(ekf.xv)[0]) > threshold or abs(zv[1] - hv_func(ekf.xv)[1]) > threshold:
+    #     continue  # skip update if measurement deviates more than threshold
+
+    # Method 2: clipping
+    z_pred = hv_func(ekf.xv)
+    # Clip each measurement individually
+    zv_clipped = np.clip(zv, z_pred - threshold, z_pred + threshold)
+
+    #print(f"Original measurement: {zv}, Clipped measurement: {zv_clipped}")
+
+    C = C_func(ekf.xv)
+    # ekf.update(zv_clipped, C, hv_func, R)
+    ekf.update(zv_clipped, C, hv_func, R_adaptive) # Use adaptive R instead of fixed R (variance of residuals/sensor noise)
+
+    # TODO: Save history of state mean and covariance for plotting
+    x_hist[n] = ekf.xv
+    P_trace[n] = np.trace(ekf.P)
+    K_hist[n] = ekf.K
+
+path_ekf = x_hist[:, :2]
+#print("Path EKF:", path_ekf)
+
+# Plot the EKF path
+axes.plot(path_ekf[:,0],    path_ekf[:,1], 'g-', label="EKF path")
+axes.set_xlabel("X position (m)")
+axes.set_ylabel("Y position (m)")
+axes.set_title("Trajectories with Beacon Locations")
+axes.legend()
+axes.axis('equal')  # Keep aspect ratio so distances look correct
+axes.grid(True)
+
+# Plot histogram of residuals
+fig, axes = subplots(1)
+axes.hist(residuals, bins=30, density=True, alpha=0.7, color='blue', label='Residuals')
+axes.set_xlabel('Residual')
+axes.set_ylabel('Density')
+axes.set_title('Histogram of Residuals (Pruned Data)')
+axes.legend()
+
+# Plot covariance trace to show confidence evolution over time
+fig, axes = subplots(1)
+axes.plot(t, P_trace, label='Covariance Trace (P_trace)')
+axes.set_xlabel('Time (s)')
+axes.set_ylabel('Trace of Covariance Matrix')
+axes.set_title('EKF Confidence Evolution Over Time with Adaptive R')
+axes.legend()
+axes.grid(True)
 
 def on_key(event):
     if event.key == ' ':

@@ -60,28 +60,30 @@ def circle_intersection(x0, y0, r0, x1, y1, r1):
 params, cov = curve_fit(model, r, z)
 def get_params():
     return params
-# zfit = model(r, *params)
-# residuals = z - zfit
 
-# print('Fit parameters:', params)
-# print('Covariance:', cov)
-# print('Residuals:', residuals)
+def plot_calibration():
+    zfit = model(r, *params)
+    residuals = z - zfit
 
-# print("Meas 1, distance:", inverse_model_array(1, *params))
-# print("Meas 20, distance:", inverse_model_array(20, *params))
-# print("Meas 30, distance:", inverse_model_array(30, *params))
+    print('Fit parameters:', params)
+    print('Covariance:', cov)
+    print('Residuals:', residuals)
+
+    print("Meas 1, distance:", inverse_model_array(1, *params))
+    print("Meas 20, distance:", inverse_model_array(20, *params))
+    print("Meas 30, distance:", inverse_model_array(30, *params))
 
 
 
-# fig, axes = subplots(1)
-# axes.plot(r, z, '.', label='Data')
-# axes.set_xlabel('Distance (m)')
-# axes.set_ylabel('Measurement')
-# axes.set_title('Ankh calibration data')
+    fig, axes = subplots(1)
+    axes.plot(r, z, '.', label='Data')
+    axes.set_xlabel('Distance (m)')
+    axes.set_ylabel('Measurement')
+    axes.set_title('Ankh calibration data')
 
-# # Plot the fit
-# axes.plot(r, zfit, 'r-', label='Sensor Model Fit')
-# axes.legend()
+    # Plot the fit
+    axes.plot(r, zfit, 'r-', label='Sensor Model Fit')
+    axes.legend()
 
 # # Plot postion of drone based on sensor measurements
 # t, xGT, yGT, z1, z2 = loadtxt('partA/training.csv', skiprows=1, delimiter=',').T
