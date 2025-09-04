@@ -203,14 +203,24 @@ A = np.array([
 # TODO: Determine process noise covariance matrix Q
 # acc_x = np.diff(np.diff(x) / dt) / dt # DONT HAVE GROUND TRUTH
 # acc_y = np.diff(np.diff(y) / dt) / dt
-q_est = 0.002449050 # from the ankh ekf
+Accel_const = 0.002449050 # from the ankh ekf ()
 # q_est = 0.0001 # guess and check
+
+# Wn = F * Acceleration noise (scalar) (random variable)
+# Q = F@F.T * Covar(Acceleration scalar) = Covar(Wn@Wn.T)
+
+# F = np.array([
+#     [(dt**2/2)*np.cos(phi)],
+#     [(dt**2/2)*np.sin(phi)],
+#     [dt*np.cos(phi)],
+#     [dt*np.sin(phi)]
+# ])
 
 
 
 dt2 = dt*dt
 dt3 = dt2*dt
-Q = q_est * np.array([
+Q = Accel_const * np.array([
     [dt3/3,    0.0,   dt2/2,   0.0],
     [0.0,   dt3/3,     0.0,   dt2/2],
     [dt2/2,   0.0,      dt,    0.0],
