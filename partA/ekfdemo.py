@@ -37,6 +37,28 @@ A = np.array([
     [0, 0, 0,  1]
 ])
 
+# Find the variance of the GT accelerations
+# Compute velocity components
+vx = np.diff(x) / dt
+vy = np.diff(y) / dt
+
+# Compute heading angle (direction of motion)
+heading = np.arctan2(vy, vx)
+
+# Project velocity onto heading direction (should be just speed)
+speed = np.sqrt(vx**2 + vy**2)
+
+# Compute acceleration in heading direction
+acc_heading = np.diff(speed) / dt
+
+# Variance of acceleration in heading direction
+q_est_heading = np.var(acc_heading)
+
+print("Variance of acceleration in heading direction:", q_est_heading)
+
+
+
+
 # TODO: Determine process noise covariance matrix Q
 acc_x = np.diff(np.diff(x) / dt) / dt
 acc_y = np.diff(np.diff(y) / dt) / dt

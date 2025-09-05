@@ -203,12 +203,13 @@ A = np.array([
 # TODO: Determine process noise covariance matrix Q
 # acc_x = np.diff(np.diff(x) / dt) / dt # DONT HAVE GROUND TRUTH
 # acc_y = np.diff(np.diff(y) / dt) / dt
-Accel_const = 0.002449050 # from the ankh ekf ()
+Accel_const = 0.00244054594 # from the ankh ekf ()
 # q_est = 0.0001 # guess and check
 
 # Wn = F * Acceleration noise (scalar) (random variable)
 # Q = F@F.T * Covar(Acceleration scalar) = Covar(Wn@Wn.T)
 
+# THESE are used down in the ekf loop
 # F = np.array([
 #     [(dt**2/2)*np.cos(phi)],
 #     [(dt**2/2)*np.sin(phi)],
@@ -216,16 +217,17 @@ Accel_const = 0.002449050 # from the ankh ekf ()
 #     [dt*np.sin(phi)]
 # ])
 
+# Q = F @ F.T * Accel_const
 
-
-dt2 = dt*dt
-dt3 = dt2*dt
-Q = Accel_const * np.array([
-    [dt3/3,    0.0,   dt2/2,   0.0],
-    [0.0,   dt3/3,     0.0,   dt2/2],
-    [dt2/2,   0.0,      dt,    0.0],
-    [0.0,   dt2/2,     0.0,     dt]
-])
+# OLD Q based on constant accel
+# dt2 = dt*dt
+# dt3 = dt2*dt
+# Q = Accel_const * np.array([
+#     [dt3/3,    0.0,   dt2/2,   0.0],
+#     [0.0,   dt3/3,     0.0,   dt2/2],
+#     [dt2/2,   0.0,      dt,    0.0],
+#     [0.0,   dt2/2,     0.0,     dt]
+# ])
 
 
 def gv_func(xv, uv):
@@ -335,6 +337,32 @@ K_hist = np.zeros((N, 4, 2))   # store Kalman gains if ekf exposes it (fallback 
 
 for n in range(N):
 
+    # Get velocity estimate from current state
+    vx_est = ekf.xv[2]
+    vy_est = ekf.xv[3]
+    speed = np.hypot(vx_est, vy_est)
+
+    if speed < 1e-3:
+        # fallback: use previous heading, or approximate heading from initial guess
+        ux = 1.0  # or prev_ux
+        uy = 0.0  # or prev_uy
+    else:
+        ux = vx_est / speed
+        uy = vy_est / speed
+
+    # F is 4x1 mapping scalar forward accel into state changes
+    F = np.array([
+        [0.5 * dt*dt * ux],
+        [0.5 * dt*dt * uy],
+        [dt * ux],
+        [dt * uy]
+    ])   # shape (4,1)
+
+    # Q := sigma_A2 * F * F^T  -> shape (4,4)
+    Q = Accel_const * (F @ F.T)
+
+
+
     ekf.predict(uv, A, gv_func, Q)
 
     zv = measurements[n]
@@ -379,7 +407,7 @@ path_ekf = x_hist[:, :2]
 axes.plot(path_ekf[:,0],    path_ekf[:,1], 'g-', label="EKF path")
 axes.set_xlabel("X position (m)")
 axes.set_ylabel("Y position (m)")
-axes.set_title("Trajectories with Beacon Locations")
+axes.set_title("Trajectories with Beacon Locations, New Q based on heading accel")
 axes.legend()
 axes.axis('equal')  # Keep aspect ratio so distances look correct
 axes.grid(True)
@@ -397,7 +425,7 @@ fig, axes = subplots(1)
 axes.plot(t, P_trace, label='Covariance Trace (P_trace)')
 axes.set_xlabel('Time (s)')
 axes.set_ylabel('Trace of Covariance Matrix')
-axes.set_title('EKF Confidence Evolution Over Time with Adaptive R')
+axes.set_title('EKF Confidence Evolution Over Time with Adaptive R and new Q')
 axes.legend()
 axes.grid(True)
 
