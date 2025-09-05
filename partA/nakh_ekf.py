@@ -9,6 +9,11 @@ from ekf import EKF
 xr1, yr1 = 0, 0
 xr2, yr2 = 1000, 0
 
+
+#########################################################################
+# Plot calibration data and fit sensor model to nakh sensors
+#########################################################################
+
 # Load calibration data
 r, z = loadtxt('partA/nakh.csv', skiprows=1, delimiter=',').T
 
@@ -57,6 +62,7 @@ def circle_intersection(x0, y0, r0, x1, y1, r1):
     else:
         return xs2, ys2
 
+# Filter out calibration outliers and fit model iteratively first
 pruned_z = np.copy(z)
 pruned_r = np.copy(r)
 
@@ -115,6 +121,7 @@ axes.plot(pruned_r, pruned_z, '.', label='Pruned data')
 axes.plot(pruned_r, zfit, 'r-', label='Fit')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Measurement')
+axes.set_title('Nakh calibration data prunded and fit')
 axes.legend()
 
 # Plot residuals
@@ -122,7 +129,15 @@ fig, axes = subplots(1)
 axes.plot(pruned_r, residuals, '.', label='Residuals')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Residual')
-axes.set_title('Nakh calibration residuals')
+axes.set_title('Nakh prunded calibration residuals')
+
+# Plot histogram of residuals
+fig, axes = subplots(1)
+axes.hist(residuals, bins=30, density=True, alpha=0.7, color='blue', label='Residuals')
+axes.set_xlabel('Residual')
+axes.set_ylabel('Density')
+axes.set_title('Nakh Calibration Histogram of Residuals (Pruned Data)')
+axes.legend()
 
 # Plot variance of residuals vs range r
 bin_edges = np.linspace(np.min(pruned_r), np.max(pruned_r), 20)
@@ -148,42 +163,23 @@ def var_func(r):
 
 fig, axes = subplots(1)
 axes.plot(bin_centers, variance_per_bin, marker='o', linestyle='-', color='purple', label='Binned Variance')
-axes.plot(bin_centers, poly_fit, 'ro', label='Poly Fit (deg=2)')
+axes.plot(bin_centers, poly_fit, 'r-', label='Poly Fit (deg=2)')
 axes.set_xlabel('Range r (m)')
 axes.set_ylabel('Variance of Residuals')
-axes.set_title('Variance of Residuals vs Range with Poly Fit')
+axes.set_title('Nakh Calibration Variance of Residuals vs Range with Poly Fit')
 axes.legend()
 axes.grid(True)
 
 
+#########################################################################
+# Plot test data run and run a EKF and compare sensor-only solutions
+#########################################################################
+
 # Plot postion of drone based on sensor measurements
 t, z1, z2 = loadtxt('partA/test.csv', skiprows=1, delimiter=',').T
 
-a, b, c = params  # from your curve_fit
+a, b, c = params  # from curve_fit
 
-r1 = inverse_model_array(z1, a, b, c)  # distance to beacon 1
-r2 = inverse_model_array(z2, a, b, c)  # distance to beacon 2
-
-path_sensor_only = []
-
-for i in range(len(t)):
-    px, py = circle_intersection(
-        xr1, yr1, r1[i],
-        xr2, yr2, r2[i]
-    )
-    path_sensor_only.append((px, py))
-
-path_sensor_only = np.array(path_sensor_only)
-
-fig, axes = subplots(1)
-# Plot the sensor-only path
-axes.plot(path_sensor_only[:,0], path_sensor_only[:,1], '-', label="Sensor-only path")
-# Plot the sensor locations as big crosses
-axes.scatter([xr1, xr2], [yr1, yr2], marker='x', s=200, color='red', label='Beacon locations')
-
-
-############################################################
-# EKF now
 dt = t[1] - t[0] 
 
 # TODO: Define initial mean of state vector xv0
@@ -361,16 +357,19 @@ for n in range(N):
     # Q := sigma_A2 * F * F^T  -> shape (4,4)
     Q = varAccel * (F @ F.T)
 
-
+    # print("Q matrix:\n", Q)
 
     ekf.predict(uv, A, gv_func, Q)
 
     zv = measurements[n]
 
+    # Because the measurement noise variance increases with range, we can
+    # adapt R based on predicted ranges to be more realistic
     # Predict ranges for current state
     x, y = ekf.xv[0], ekf.xv[1]
     r1_pred = np.hypot(x - xr1, y - yr1)
     r2_pred = np.hypot(x - xr2, y - yr2)
+    # print("Predicted ranges:", r1_pred, r2_pred)
 
     # Adaptive measurement noise covariance
     var1 = var_func(r1_pred)
@@ -393,15 +392,42 @@ for n in range(N):
 
     C = C_func(ekf.xv)
     # ekf.update(zv_clipped, C, hv_func, R)
-    ekf.update(zv_clipped, C, hv_func, R_adaptive) # Use adaptive R instead of fixed R (variance of residuals/sensor noise)
+    ekf.update(zv_clipped, C, hv_func, R_adaptive) # Use adaptive R instead of fixed R (variance of residuals/sensor noise increases with range)
 
     # TODO: Save history of state mean and covariance for plotting
     x_hist[n] = ekf.xv
     P_trace[n] = np.trace(ekf.P)
     K_hist[n] = ekf.K
 
+
+#########################################################################
+# Plot results
+#########################################################################
+
+# Sensor-only path
+r1 = inverse_model_array(z1, a, b, c)  # distance to beacon 1
+r2 = inverse_model_array(z2, a, b, c)  # distance to beacon 2
+
+path_sensor_only = []
+
+for i in range(len(t)):
+    px, py = circle_intersection(
+        xr1, yr1, r1[i],
+        xr2, yr2, r2[i]
+    )
+    path_sensor_only.append((px, py))
+
+path_sensor_only = np.array(path_sensor_only)
+
+fig, axes = subplots(1)
+# Plot the sensor-only path
+axes.plot(path_sensor_only[:,0], path_sensor_only[:,1], '-', label="Sensor-only path")
+# Plot the sensor locations as big crosses
+axes.scatter([xr1, xr2], [yr1, yr2], marker='x', s=200, color='red', label='Beacon locations')
+
+
+# Plot EKF and results
 path_ekf = x_hist[:, :2]
-#print("Path EKF:", path_ekf)
 
 # Plot the EKF path
 axes.plot(path_ekf[:,0],    path_ekf[:,1], 'g-', label="EKF path")
@@ -411,14 +437,6 @@ axes.set_title("Trajectories with Beacon Locations, New Q based on heading accel
 axes.legend()
 axes.axis('equal')  # Keep aspect ratio so distances look correct
 axes.grid(True)
-
-# Plot histogram of residuals
-fig, axes = subplots(1)
-axes.hist(residuals, bins=30, density=True, alpha=0.7, color='blue', label='Residuals')
-axes.set_xlabel('Residual')
-axes.set_ylabel('Density')
-axes.set_title('Histogram of Residuals (Pruned Data)')
-axes.legend()
 
 # Plot covariance trace to show confidence evolution over time
 fig, axes = subplots(1)
