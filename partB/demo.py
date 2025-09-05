@@ -18,7 +18,7 @@ except ImportError:
     matplotlib.use("Qt5Agg")
 
 from matplotlib.pyplot import figure, ion, ioff, show
-from models import motion_model, sensor_model
+from models import motion_model#, sensor_model
 from utils import is_degenerate, resample
 from plot import (plot_particles, plot_beacons, plot_path, keypress_handler,
                   plot_path_with_visibility, wait_until_key_pressed, get_key,
@@ -36,7 +36,7 @@ seed(1)
 # time_ns, velocity_command, rotation_command, map_x, map_y, map_theta,
 # odom_x, odom_y, odom_theta,
 # beacon_ids, beacon_x, beacon_y, beacon_theta
-data = genfromtxt('data.csv', delimiter=',', skip_header=1)
+data = genfromtxt('partB/data.csv', delimiter=',', skip_header=1)
 
 # Time in ns
 t = data[:, 0]
@@ -60,7 +60,7 @@ beacon_visible = beacon_ids >= 0
 
 # map_data is a 16x13 matrix.  Its columns are:
 # beacon_ids, x, y, theta, (9 columns of covariance)
-map_data = genfromtxt('beacon_map.csv', delimiter=',', skip_header=1)
+map_data = genfromtxt('partB/beacon_map.csv', delimiter=',', skip_header=1)
 
 Nbeacons = map_data.shape[0]
 beacon_locs = zeros((Nbeacons, 3))
@@ -149,16 +149,16 @@ for n in range(start_step + 1, Nposes):
         beacon_pose = beacon_poses[n]
 
         # TODO: write sensor model function in models.py
-        weights *= sensor_model(poses, beacon_pose, beacon_loc)
+        # weights *= sensor_model(poses, beacon_pose, beacon_loc)
 
-        if sum(weights) < 1e-50:
-            print('All weights are close to zero, you are lost...')
-            # TODO: Do something to recover
-            break
+        # if sum(weights) < 1e-50:
+        #     print('All weights are close to zero, you are lost...')
+        #     # TODO: Do something to recover
+        #     break
 
-        if is_degenerate(weights):
-            print('Resampling %d' % n)
-            resample(poses, weights)
+        # if is_degenerate(weights):
+        #     print('Resampling %d' % n)
+        #     resample(poses, weights)
 
     est_poses[n] = poses.mean(axis=0)
 
@@ -224,3 +224,4 @@ axes.invert_yaxis()
 axes.set_xlabel('y')
 axes.set_ylabel('x')
 fig.savefig(plot_filename, bbox_inches='tight')
+qqq
