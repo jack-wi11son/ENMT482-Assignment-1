@@ -78,8 +78,8 @@ for i in range(10):
     pruned_z = np.copy(pruned_z[mask])
     pruned_r = np.copy(pruned_r[mask])
 
-    print("Mean of residuals:", np.mean(residuals), "Run:", i)
-    print("Variance of residuals:", np.var(residuals))
+    # print("Mean of residuals:", np.mean(residuals), "Run:", i)
+    # print("Variance of residuals:", np.var(residuals))
 
 params, cov = curve_fit(model, pruned_r, pruned_z)
 zfit = model(pruned_r, *params)
@@ -89,9 +89,9 @@ var_sensor = np.var(residuals)
 R = np.diag([var_sensor, var_sensor])
 
 print('Fit parameters:', params)
-print('Covariance:', cov)
-print('Residuals:', residuals)
-print("Mean of residuals:", var_sensor)
+print('Covariance:\n', cov)
+# print('Residuals:', residuals)
+print("Mean of residuals:", np.mean(residuals))
 print("Variance of residuals:", var_sensor)
 print("Sensor noise covariance R:\n", R)
 
@@ -201,13 +201,13 @@ A = np.array([
 ])
 
 # TODO: Determine process noise covariance matrix Q
-# acc_x = np.diff(np.diff(x) / dt) / dt # DONT HAVE GROUND TRUTH
-# acc_y = np.diff(np.diff(y) / dt) / dt
-Accel_const = 0.00244054594 # from the ankh ekf ()
+
+varAccel = 0.00244054594 # from the ankh ekf ()
 # q_est = 0.0001 # guess and check
 
 # Wn = F * Acceleration noise (scalar) (random variable)
 # Q = F@F.T * Covar(Acceleration scalar) = Covar(Wn@Wn.T)
+# Covar of scalar random acceleration is just its variance
 
 # THESE are used down in the ekf loop
 # F = np.array([
@@ -217,7 +217,7 @@ Accel_const = 0.00244054594 # from the ankh ekf ()
 #     [dt*np.sin(phi)]
 # ])
 
-# Q = F @ F.T * Accel_const
+# Q = F @ F.T * varAccel
 
 # OLD Q based on constant accel
 # dt2 = dt*dt
@@ -359,7 +359,7 @@ for n in range(N):
     ])   # shape (4,1)
 
     # Q := sigma_A2 * F * F^T  -> shape (4,4)
-    Q = Accel_const * (F @ F.T)
+    Q = varAccel * (F @ F.T)
 
 
 
@@ -428,6 +428,22 @@ axes.set_ylabel('Trace of Covariance Matrix')
 axes.set_title('EKF Confidence Evolution Over Time with Adaptive R and new Q')
 axes.legend()
 axes.grid(True)
+
+vector_names = ["x", "y", "vx", "vy"]
+beacon_names = ["Beacon 1", "Beacon 2"]
+plt.figure()
+for i in range(4):       # states
+    for j in range(2):   # measurements
+        plt.plot(t, K_hist[:, i, j], label=f'K[{vector_names[i]},{beacon_names[j]}]')
+
+plt.grid(True)
+plt.xlabel('Time [s]')
+plt.ylabel('Kalman gain')
+plt.title('EKF Gains')
+plt.legend()
+
+print("Final EKF state mean:", ekf.xv)
+print("Final EKF covariance:\n", ekf.P)
 
 def on_key(event):
     if event.key == ' ':

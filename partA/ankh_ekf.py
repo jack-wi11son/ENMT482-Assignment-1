@@ -37,6 +37,10 @@ A = np.array([
     [0, 0, 0,  1]
 ])
 
+
+
+# TODO: Determine process noise covariance matrix Q
+
 # Find the variance of the GT accelerations
 # Compute velocity components
 vx = np.diff(x) / dt
@@ -52,28 +56,39 @@ speed = np.sqrt(vx**2 + vy**2)
 acc_heading = np.diff(speed) / dt
 
 # Variance of acceleration in heading direction
-q_est_heading = np.var(acc_heading)
+varAccel = np.var(acc_heading)
 
-print("Variance of acceleration in heading direction:", q_est_heading)
+print("Variance of acceleration in heading direction:", varAccel)
 
+# Wn = F * Acceleration noise (scalar) (random variable)
+# Q = F@F.T * Covar(Acceleration scalar) = Covar(Wn@Wn.T)
+# Covar of scalar random acceleration is just its variance
 
+# THESE are used down in the ekf loop
+# F = np.array([
+#     [(dt**2/2)*np.cos(phi)],
+#     [(dt**2/2)*np.sin(phi)],
+#     [dt*np.cos(phi)],
+#     [dt*np.sin(phi)]
+# ])
 
+# Q = F @ F.T * varAccel
 
-# TODO: Determine process noise covariance matrix Q
-acc_x = np.diff(np.diff(x) / dt) / dt
-acc_y = np.diff(np.diff(y) / dt) / dt
-q_est = np.var(acc_x) + np.var(acc_y) # estimate the q
+#### OLD way where acceleration is in x and y
+# acc_x = np.diff(np.diff(x) / dt) / dt
+# acc_y = np.diff(np.diff(y) / dt) / dt
+# q_est = np.var(acc_x) + np.var(acc_y) # estimate the q
 
-dt2 = dt*dt
-dt3 = dt2*dt
-Q = q_est * np.array([
-    [dt3/3,    0.0,   dt2/2,   0.0],
-    [0.0,   dt3/3,     0.0,   dt2/2],
-    [dt2/2,   0.0,      dt,    0.0],
-    [0.0,   dt2/2,     0.0,     dt]
-])
+# dt2 = dt*dt
+# dt3 = dt2*dt
+# Q = q_est * np.array([
+#     [dt3/3,    0.0,   dt2/2,   0.0],
+#     [0.0,   dt3/3,     0.0,   dt2/2],
+#     [dt2/2,   0.0,      dt,    0.0],
+#     [0.0,   dt2/2,     0.0,     dt]
+# ])
 
-print("Q_estimate:", q_est)
+# print("Q_estimate:", q_est)
 
 # TODO: Determine sensor noise covariance matrix R
 # distances from drone to beacons based on ground truth
@@ -198,6 +213,32 @@ P_trace = np.zeros(N)          # for a quick scalar view of covariance growth/de
 K_hist = np.zeros((N, 4, 2))   # store Kalman gains if ekf exposes it (fallback below)
 
 for n in range(N):
+
+    # Find Q based on current heading direction
+    # Get heading direction from velocity estimate
+    # Get velocity estimate from current state
+    vx_est = ekf.xv[2]
+    vy_est = ekf.xv[3]
+    speed = np.hypot(vx_est, vy_est)
+
+    if speed < 1e-3:
+        # fallback: use previous heading, or approximate heading from initial guess
+        ux = 1.0  # or prev_ux
+        uy = 0.0  # or prev_uy
+    else:
+        ux = vx_est / speed
+        uy = vy_est / speed
+
+    # F is 4x1 mapping scalar forward accel into state changes
+    F = np.array([
+        [0.5 * dt*dt * ux],
+        [0.5 * dt*dt * uy],
+        [dt * ux],
+        [dt * uy]
+    ])   # shape (4,1)
+
+    # Q := sigma_A2 * F * F^T  -> shape (4,4)
+    Q = varAccel * (F @ F.T)
 
     ekf.predict(uv, A, gv_func, Q)
 
