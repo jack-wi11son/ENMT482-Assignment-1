@@ -18,7 +18,7 @@ except ImportError:
     matplotlib.use("Qt5Agg")
 
 from matplotlib.pyplot import figure, ion, ioff, show
-from models import motion_model#, sensor_model
+from models import motion_model, sensor_model
 from utils import is_degenerate, resample
 from plot import (plot_particles, plot_beacons, plot_path, keypress_handler,
                   plot_path_with_visibility, wait_until_key_pressed, get_key,
@@ -79,12 +79,12 @@ ion()
 fig = figure(figsize=(10, 5))
 axes = fig.add_subplot(111)
 fig.canvas.mpl_connect('key_press_event', keypress_handler)
-fig.canvas.manager.full_screen_toggle()
+# fig.canvas.manager.full_screen_toggle()
 
 plot_beacons(axes, beacon_locs, label='Beacons')
 plot_path(axes, slam_poses, '-', label='SLAM')
 # Uncomment to show odometry when debugging
-# plot_path(axes, odom_poses, 'b:', label='Odom')
+plot_path(axes, odom_poses, 'b:', label='Odom')
 
 axes.legend(loc='lower right')
 
@@ -103,7 +103,7 @@ axes.figure.canvas.flush_events()
 start_step = 50
 
 # TODO: Number of particles, you may need more or fewer!
-Nparticles = 100
+Nparticles = 400
 
 # TODO: How many steps between display updates
 display_steps = 10
@@ -111,13 +111,15 @@ display_steps = 10
 # TODO: Set initial belief.  This assumes a uniform distribution for the pose
 # around the known starting pose.  It simplifies the localisation to a
 # tracking problem.
+spread = 0.5
 start_pose = slam_poses[start_step]
-Xmin = start_pose[0] - 0.1
-Xmax = start_pose[0] + 0.1
-Ymin = start_pose[1] - 0.1
-Ymax = start_pose[1] + 0.1
-Tmin = start_pose[2] - 0.1
-Tmax = start_pose[2] + 0.1
+Xmin = start_pose[0] - spread
+Xmax = start_pose[0] + spread
+Ymin = start_pose[1] - spread
+Ymax = start_pose[1] + spread
+Tmin = start_pose[2] - spread
+Tmax = start_pose[2] + spread
+
 
 weights = ones(Nparticles)
 poses = zeros((Nparticles, 3))
@@ -140,7 +142,7 @@ for n in range(start_step + 1, Nposes):
 
     # TODO: write motion model function in models.py
     poses = motion_model(poses, commands[n-1], odom_poses[n],
-                         odom_poses[n - 1], t[n] - t[n - 1])
+                         odom_poses[n - 1], (t[n] - t[n - 1]) / 1e9, noise=True)
 
     if beacon_visible[n]:
 
@@ -149,16 +151,27 @@ for n in range(start_step + 1, Nposes):
         beacon_pose = beacon_poses[n]
 
         # TODO: write sensor model function in models.py
-        # weights *= sensor_model(poses, beacon_pose, beacon_loc)
+        weights *= sensor_model(poses, beacon_pose, beacon_loc)
 
         # if sum(weights) < 1e-50:
         #     print('All weights are close to zero, you are lost...')
         #     # TODO: Do something to recover
         #     break
 
-        # if is_degenerate(weights):
-        #     print('Resampling %d' % n)
-        #     resample(poses, weights)
+        if sum(weights) < 1e-50:
+            print('All weights are close to zero, you are lost...')
+            # Re-initialize particles around last estimate
+            mean_pose = est_poses[n-1]
+            for m in range(Nparticles):
+                poses[m] = (uniform(mean_pose[0]-0.1, mean_pose[0]+0.1),
+                            uniform(mean_pose[1]-0.1, mean_pose[1]+0.1),
+                            uniform(mean_pose[2]-0.1, mean_pose[2]+0.1))
+            weights[:] = 1.0
+            continue
+
+        if is_degenerate(weights):
+            print('Resampling %d' % n)
+            resample(poses, weights)
 
     est_poses[n] = poses.mean(axis=0)
 
@@ -224,4 +237,3 @@ axes.invert_yaxis()
 axes.set_xlabel('y')
 axes.set_ylabel('x')
 fig.savefig(plot_filename, bbox_inches='tight')
-qqq

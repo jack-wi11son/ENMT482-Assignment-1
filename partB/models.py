@@ -47,9 +47,10 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt, n
     # additive noise in the x direction.  Hint, to start with do not
     # add much noise.
 
+    noise_scalar = 20.0
     if noise:
-        sigma_trans = 0.02 * abs(v*dt) + 0.005
-        sigma_rot = 0.02 * abs(omega*dt) + 0.002
+        sigma_trans = noise_scalar * (0.01 * abs(v * dt) + 0.005)
+        sigma_rot = noise_scalar * (0.01 * abs(omega * dt) + 0.005)
     else:
         sigma_trans = 0.0
         sigma_rot = 0.0
@@ -58,8 +59,8 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt, n
         x, y, theta = particle_poses[m]
 
         # Add noise
-        v_noisy = v + randn() * sigma_trans / dt
-        omega_noisy = omega + randn() * sigma_rot / dt
+        v_noisy = v + randn() * sigma_trans
+        omega_noisy = omega + randn() * sigma_rot
 
         # Arc-based motion
         if abs(omega_noisy) > 1e-6:
@@ -76,67 +77,77 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt, n
     return particle_poses
 
 
-# def sensor_model(particle_poses, beacon_pose, beacon_loc):
-#     """Apply sensor model and return particle weights.
+def sensor_model(particle_poses, beacon_pose, beacon_loc):
+    """Apply sensor model and return particle weights.
 
-#     Parameters
-#     ----------
+    Parameters
+    ----------
     
-#     particle_poses: an M x 3 array of particle_poses (in the map
-#     coordinate system) where M is the number of particles.  Each pose
-#     is (x, y, theta) where x and y are in metres and theta is in
-#     radians.
+    particle_poses: an M x 3 array of particle_poses (in the map
+    coordinate system) where M is the number of particles.  Each pose
+    is (x, y, theta) where x and y are in metres and theta is in
+    radians.
 
-#     beacon_pose: the measured pose of the beacon (x, y, theta) in the
-#     robot's camera coordinate system.
+    beacon_pose: the measured pose of the beacon (x, y, theta) in the
+    robot's camera coordinate system.
 
-#     beacon_loc: the pose of the currently visible beacon (x, y, theta)
-#     in the map coordinate system.
+    beacon_loc: the pose of the currently visible beacon (x, y, theta)
+    in the map coordinate system.
 
-#     Returns
-#     -------
-#     An M element array of particle weights.  The weights do not need to be
-#     normalised.
+    Returns
+    -------
+    An M element array of particle weights.  The weights do not need to be
+    normalised.
 
-#     """
+    """
 
-#     M = particle_poses.shape[0]
-#     particle_weights = np.zeros(M)
+    M = particle_poses.shape[0]
+    particle_weights = np.zeros(M)
 
-#     measured_range = sqrt(beacon_pose[0]**2 + beacon_pose[1]**2) 
-#     measured_bearing = arctan2(beacon_pose[1], beacon_pose[0])       
-#     # TODO.  For each particle calculate its weight based on its pose,
-#     # the relative beacon pose, and the beacon location.
+    # Measured range and bearing to beacon in robot frame (beacon from robot)
+    measured_range = sqrt(beacon_pose[0]**2 + beacon_pose[1]**2) 
+    measured_bearing = arctan2(beacon_pose[1], beacon_pose[0])    
 
-#     range_sigma = 0.1
-#     bearing_sigma = 0.1
+    # TODO.  For each particle calculate its weight based on its pose,
+    # the relative beacon pose, and the beacon location.
 
-#     for m in range(M):
-#         px, py, ptheta = particle_poses[m]
+    range_sigma = 0.2
+    bearing_sigma = 0.2
 
-#         dx = beacon_loc[0] - px
-#         dy = beacon_loc[1] - py
+    for m in range(M):
 
-#         bx_robot = dx * cos(ptheta) + dy * sin(ptheta)
-#         by_robot = dy * cos(ptheta) - dx * sin(ptheta)
+        # Now need beacon range and bearing from each particle in the robot frame
 
-#         range_predicted = sqrt(bx_robot**2 + by_robot**2)
-#         bearing_predicted = arctan2(by_robot, bx_robot)
+        # (m, map frame), (x, for x axis), (p, particle)
+        m_x_p, m_y_p, m_theta_p = particle_poses[m]
+
+        m_x_b, m_y_b, m_theta_b = beacon_loc[0], beacon_loc[1], beacon_loc[2]
+
+        # From particle to beacon in robot frame
+        dx = m_x_b - m_x_p
+        dy = m_y_b - m_y_p
+
+        r_x_b = dx * cos(-m_theta_p) - dy * sin(-m_theta_p)
+        r_y_b = dx * sin(-m_theta_p) + dy * cos(-m_theta_p)
+
+        # 
+        range_predicted = sqrt(r_x_b**2 + r_y_b**2)
+        bearing_predicted = arctan2(r_y_b, r_x_b)
 
 
-#         range_error = measured_range - range_predicted
-#         bearing_error = angle_difference(measured_bearing, bearing_predicted)
-#         bearing_error = wraptopi(bearing_error)
-#         #bearing_error = (measured_bearing - bearing_predicted + np.pi) % (2*np.pi) - np.pi
+        range_error = measured_range - range_predicted
+        bearing_error = angle_difference(measured_bearing, bearing_predicted)
+        bearing_error = wraptopi(bearing_error)
+        #bearing_error = (measured_bearing - bearing_predicted + np.pi) % (2*np.pi) - np.pi
 
-#         range_weight = gauss(range_error, range_sigma)
-#         bearing_weight = gauss(bearing_error, bearing_sigma)
+        range_weight = gauss(v = range_error, mu=0, sigma = range_sigma)
+        bearing_weight = gauss(v = bearing_error, mu=0, sigma = bearing_sigma)
 
-#         particle_weights[m] = range_weight * bearing_weight
+        particle_weights[m] = range_weight * bearing_weight
 
-#         total = np.sum(particle_weights)
-#         if total > 0:
-#             particle_weights /= total
+    total = np.sum(particle_weights)
+    if total > 0:
+        particle_weights /= total
 
-#     return particle_weights
+    return particle_weights
 
