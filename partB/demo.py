@@ -100,7 +100,7 @@ axes.figure.canvas.flush_events()
 
 # TODO: Set this to avoid twirl at start
 # When your algorithm works well set to 0
-start_step = 50
+start_step = 0
 
 # TODO: Number of particles, you may need more or fewer!
 Nparticles = 400
@@ -163,11 +163,11 @@ for n in range(start_step + 1, Nposes):
             # Re-initialize particles around last estimate
             mean_pose = est_poses[n-1]
             for m in range(Nparticles):
-                poses[m] = (uniform(mean_pose[0]-0.1, mean_pose[0]+0.1),
-                            uniform(mean_pose[1]-0.1, mean_pose[1]+0.1),
-                            uniform(mean_pose[2]-0.1, mean_pose[2]+0.1))
+                poses[m] = (uniform(mean_pose[0]-0.3, mean_pose[0]+0.3),
+                            uniform(mean_pose[1]-0.3, mean_pose[1]+0.3),
+                            uniform(mean_pose[2]-0.3, mean_pose[2]+0.3))
             weights[:] = 1.0
-            continue
+
 
         if is_degenerate(weights):
             print('Resampling %d' % n)

@@ -47,10 +47,10 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt, n
     # additive noise in the x direction.  Hint, to start with do not
     # add much noise.
 
-    noise_scalar = 20.0
+    noise_scalar = 100
     if noise:
         sigma_trans = noise_scalar * (0.01 * abs(v * dt) + 0.005)
-        sigma_rot = noise_scalar * (0.01 * abs(omega * dt) + 0.005)
+        sigma_rot = noise_scalar * (0.01 * abs(omega * dt) + 0.003)
     else:
         sigma_trans = 0.0
         sigma_rot = 0.0
@@ -107,12 +107,13 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
     # Measured range and bearing to beacon in robot frame (beacon from robot)
     measured_range = sqrt(beacon_pose[0]**2 + beacon_pose[1]**2) 
     measured_bearing = arctan2(beacon_pose[1], beacon_pose[0])    
-
+    print('Measured range = %.2f, bearing = %.2f deg' % (measured_range, measured_bearing*180/np.pi))
     # TODO.  For each particle calculate its weight based on its pose,
     # the relative beacon pose, and the beacon location.
 
-    range_sigma = 0.2
-    bearing_sigma = 0.2
+    range_sigma = 0.1 + 0.2 * measured_range
+    bearing_sigma = 0.1 + 0.2 * abs(np.cos(measured_bearing))
+    print('Range sigma = %.2f, bearing sigma = %.2f' % (range_sigma, bearing_sigma))
 
     for m in range(M):
 
