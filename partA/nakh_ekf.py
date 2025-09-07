@@ -108,15 +108,15 @@ print("Sensor noise covariance R:\n", R)
 
 
 
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(r, z, '.', label='Data')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Measurement')
 axes.set_title('Nakh calibration data')
-axes.legend()
+axes.legend(loc='upper right')
 
 # Plot the prunted and the fit
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(pruned_r, pruned_z, '.', label='Pruned data')
 axes.plot(pruned_r, zfit, 'r-', label='Fit')
 axes.set_xlabel('Distance (m)')
@@ -125,14 +125,14 @@ axes.set_title('Nakh calibration data prunded and fit')
 axes.legend()
 
 # Plot residuals
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(pruned_r, residuals, '.', label='Residuals')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Residual')
 axes.set_title('Nakh prunded calibration residuals')
 
 # Plot histogram of residuals
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.hist(residuals, bins=30, density=True, alpha=0.7, color='blue', label='Residuals')
 axes.set_xlabel('Residual')
 axes.set_ylabel('Density')
@@ -161,7 +161,7 @@ print("Polynomial fit coefficients for variance vs range:", poly_coeffs)
 def var_func(r):
     return np.polyval(poly_coeffs, r)
 
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(bin_centers, variance_per_bin, marker='o', linestyle='-', color='purple', label='Binned Variance')
 axes.plot(bin_centers, poly_fit, 'r-', label='Poly Fit (deg=2)')
 axes.set_xlabel('Range r (m)')
@@ -199,6 +199,7 @@ A = np.array([
 # TODO: Determine process noise covariance matrix Q
 
 varAccel = 0.00244054594 # from the ankh ekf ()
+#varAccel = 1
 # q_est = 0.0001 # guess and check
 
 # Wn = F * Acceleration noise (scalar) (random variable)
@@ -419,7 +420,7 @@ for i in range(len(t)):
 
 path_sensor_only = np.array(path_sensor_only)
 
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 # Plot the sensor-only path
 axes.plot(path_sensor_only[:,0], path_sensor_only[:,1], '-', label="Sensor-only path")
 # Plot the sensor locations as big crosses
@@ -430,26 +431,26 @@ axes.scatter([xr1, xr2], [yr1, yr2], marker='x', s=200, color='red', label='Beac
 path_ekf = x_hist[:, :2]
 
 # Plot the EKF path
-axes.plot(path_ekf[:,0],    path_ekf[:,1], 'g-', label="EKF path")
+axes.plot(path_ekf[:,0],    path_ekf[:,1], 'r-', label="EKF path")
 axes.set_xlabel("X position (m)")
 axes.set_ylabel("Y position (m)")
-axes.set_title("Trajectories with Beacon Locations, New Q based on heading accel")
+axes.set_title("Trajectories of drone with Nakh sensors")
 axes.legend()
 axes.axis('equal')  # Keep aspect ratio so distances look correct
 axes.grid(True)
 
 # Plot covariance trace to show confidence evolution over time
-fig, axes = subplots(1)
-axes.plot(t, P_trace, label='Covariance Trace (P_trace)')
+fig, axes = subplots(1, figsize=(6,4))
+axes.plot(t, P_trace, label='Covariance Trace')
 axes.set_xlabel('Time (s)')
-axes.set_ylabel('Trace of Covariance Matrix')
-axes.set_title('EKF Confidence Evolution Over Time with Adaptive R and new Q')
+axes.set_ylabel('trace (P)')
+axes.set_title('EKF Covariance (trace)')
 axes.legend()
 axes.grid(True)
 
 vector_names = ["x", "y", "vx", "vy"]
 beacon_names = ["Beacon 1", "Beacon 2"]
-plt.figure()
+plt.figure(figsize=(6, 4))
 for i in range(4):       # states
     for j in range(2):   # measurements
         plt.plot(t, K_hist[:, i, j], label=f'K[{vector_names[i]},{beacon_names[j]}]')

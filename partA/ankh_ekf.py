@@ -87,7 +87,7 @@ print("Variance of residuals:", var_sensor)
 print("Sensor noise covariance R:\n", R)
 
 
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(r, z, '.', label='Data')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Measurement')
@@ -98,7 +98,7 @@ axes.plot(r, zfit, 'r-', label='Sensor Model Fit')
 axes.legend()
 
 # Plot residuals
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(r, residuals, '.', label='Residuals')
 axes.set_xlabel('Distance (m)')
 axes.set_ylabel('Residual')
@@ -106,7 +106,7 @@ axes.set_title('Nakh calibration residuals')
 
 
 # Plot variance of residuals vs range r
-bin_edges = np.linspace(np.min(r), np.max(r), 20)
+bin_edges = np.linspace(np.min(r), np.max(r), 40)
 bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
 variance_per_bin = []
 
@@ -118,8 +118,8 @@ for i in range(len(bin_edges) - 1):
         variance_per_bin.append(np.nan)
 
 # Fit a polynomial to the variance vs range
-valid = ~np.isnan(variance_per_bin)
-poly_coeffs = np.polyfit(bin_centers[valid], np.array(variance_per_bin)[valid], deg=2)
+valid = (~np.isnan(variance_per_bin)) & (bin_centers > 50)
+poly_coeffs = np.polyfit(bin_centers[valid], np.array(variance_per_bin)[valid], deg=1)
 poly_fit = np.polyval(poly_coeffs, bin_centers)
 
 print("Polynomial fit coefficients for variance vs range:", poly_coeffs)
@@ -127,15 +127,22 @@ print("Polynomial fit coefficients for variance vs range:", poly_coeffs)
 def var_func(r):
     return np.polyval(poly_coeffs, r)
 
-fig, axes = subplots(1)
+fig, axes = subplots(1, figsize=(6,4))
 axes.plot(bin_centers, variance_per_bin, marker='o', linestyle='-', color='purple', label='Binned Variance')
-axes.plot(bin_centers, poly_fit, 'r-', label='Poly Fit (deg=2)')
+axes.plot(bin_centers, poly_fit, 'r-', label='Poly Fit (deg=1)')
 axes.set_xlabel('Range r (m)')
 axes.set_ylabel('Variance of Residuals')
 axes.set_title('Variance of Residuals vs Range with Poly Fit')
 axes.legend()
 axes.grid(True)
 
+# Plot histogram of residuals
+fig, axes = subplots(1, figsize=(6,4))
+axes.hist(residuals, bins=30, density=True, alpha=0.7, color='blue', label='Residuals')
+axes.set_xlabel('Residual')
+axes.set_ylabel('Density')
+axes.set_title('Ankh Calibration Histogram of Residuals')
+axes.legend()
 
 #########################################################################
 # Plot training data run and run a EKF and compare to dead-reckoning
@@ -398,7 +405,7 @@ for i in range(N):
 
 path_ekf = x_hist[:, :2]
 
-plt.figure()
+plt.figure(figsize=(6, 4))
 plt.plot(x, y, 'k-', label='Ground truth')
 plt.plot(path_sensor[:,0], path_sensor[:,1], '--', label='Sensor-only')
 plt.plot(path_dead[:,0],   path_dead[:,1],   '-', label='Dead-reckoning')
@@ -409,7 +416,7 @@ plt.ylabel("Y position (m)")
 plt.axis('equal')
 plt.grid(True)
 plt.legend()
-plt.title('Trajectories')
+plt.title('Drone trajectories with Ankh sensors')
 
 # Errors
 err_sensor_x = path_sensor[:,0] - x
@@ -419,7 +426,7 @@ err_dead_y   = path_dead[:,1]   - y
 err_ekf_x    = path_ekf[:,0]    - x
 err_ekf_y    = path_ekf[:,1]    - y
 
-plt.figure()
+plt.figure(figsize=(6, 4))
 plt.plot(t, err_sensor_x, label='Sensor-only Err x')
 plt.plot(t, err_dead_x,   label='Dead-reckoning Err x')
 plt.plot(t, err_ekf_x,    label='EKF Err x')
@@ -434,7 +441,7 @@ ymin = min(err_sensor_x.min(), err_dead_x.min(), err_ekf_x.min()) - 5
 ymax = max(err_sensor_x.max(), err_dead_x.max(), err_ekf_x.max()) + 5
 plt.ylim(ymin, ymax)
 
-plt.figure()
+plt.figure(figsize=(6, 4))
 plt.plot(t, err_sensor_y, label='Sensor-only Err y')
 plt.plot(t, err_dead_y,   label='Dead-reckoning Err y')
 plt.plot(t, err_ekf_y,    label='EKF Err y')
@@ -447,7 +454,7 @@ plt.title('y-position error vs time')
 plt.ylim(ymin, ymax)
 
 # covariance trace
-plt.figure()
+plt.figure(figsize=(6, 4))
 plt.plot(t, P_trace)
 plt.grid(True)
 plt.xlabel('Time [s]')
@@ -456,7 +463,7 @@ plt.title('EKF covariance (trace)')
 
 vector_names = ["x", "y", "vx", "vy"]
 beacon_names = ["Beacon 1", "Beacon 2"]
-plt.figure()
+plt.figure(figsize=(6, 4))
 for i in range(4):       # states
     for j in range(2):   # measurements
         plt.plot(t, K_hist[:, i, j], label=f'K[{vector_names[i]},{beacon_names[j]}]')
