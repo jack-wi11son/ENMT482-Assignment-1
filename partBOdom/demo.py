@@ -25,9 +25,10 @@ from plot import (plot_particles, plot_beacons, plot_path, keypress_handler,
                   clean_poses)
 from transform import find_transform, transform_pose
 from numpy import genfromtxt, isnan, zeros, ones
+import numpy as np
 from numpy.random import uniform, seed
 
-seed(1)
+seed(12345)
 
 # Load data
 
@@ -109,14 +110,19 @@ display_steps = 10
 # TODO: Set initial belief.  This assumes a uniform distribution for the pose
 # around the known starting pose.  It simplifies the localisation to a
 # tracking problem.
-spread = 0.1
-start_pose = slam_poses[start_step]
-Xmin = start_pose[0] - spread
-Xmax = start_pose[0] + spread
-Ymin = start_pose[1] - spread
-Ymax = start_pose[1] + spread
-Tmin = start_pose[2] - spread
-Tmax = start_pose[2] + spread
+# spread = 0.1
+# start_pose = slam_poses[start_step]
+# Xmin = start_pose[0] - spread
+# Xmax = start_pose[0] + spread
+# Ymin = start_pose[1] - spread
+# Ymax = start_pose[1] + spread
+# Tmin = start_pose[2] - spread
+# Tmax = start_pose[2] + spread
+
+# Initial belief: uniform over the known map area (unknown start position)
+Xmin, Xmax = -2, 2   # Map X limits in metres
+Ymin, Ymax = -2, 2   # Map Y limits in metres
+Tmin, Tmax = -np.pi, np.pi  # Full heading range
 
 weights = ones(Nparticles)
 poses = zeros((Nparticles, 3))

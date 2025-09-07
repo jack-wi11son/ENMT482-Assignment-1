@@ -61,7 +61,7 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt, n
     # Remaining heading after that straight move
     final_phi = wraptopi(theta2 - theta1 - initial_phi)
 
-    noise_scalar = 1
+    noise_scalar = 15
     if noise:
         sigma_phi1 = noise_scalar * (0.001 * abs(omega * dt) + 0.001)
         sigma_trans = noise_scalar * (0.001 * abs(v * dt) + 0.001)
@@ -114,13 +114,13 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
     # TODO.  For each particle calculate its weight based on its pose,
     # the relative beacon pose, and the beacon location.
 
-    # Likelihoods (independent range & bearing), returned with unit mean
-    range_sigma = 0.10  # m
-    bearing_sigma = 0.10  # rad
-
     # Measurement: use range & bearing in camera/robot frame
     range_measure = sqrt(beacon_pose[0]**2 + beacon_pose[1]**2)
     bearing_measure = arctan2(beacon_pose[1], beacon_pose[0])
+
+    range_sigma = 0.10 + 0.05 * (range_measure ** 2)  # m, grows with distance^2
+    bearing_sigma = 0.10 + 0.05 * (range_measure ** 2)  # rad, grows with distance^2
+
 
     # Skip clearly-bad measurements
     if (not np.isfinite(range_measure)) or (range_measure < 0.05) or (range_measure > 12.0):
