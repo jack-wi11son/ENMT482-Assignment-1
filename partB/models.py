@@ -105,14 +105,14 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
     particle_weights = np.zeros(M)
 
     # Measured range and bearing to beacon in robot frame (beacon from robot)
-    measured_range = sqrt(beacon_pose[0]**2 + beacon_pose[1]**2) 
-    measured_bearing = arctan2(beacon_pose[1], beacon_pose[0])    
-    print('Measured range = %.2f, bearing = %.2f deg' % (measured_range, measured_bearing*180/np.pi))
+    range_measured = sqrt(beacon_pose[0]**2 + beacon_pose[1]**2) 
+    bearing_measured = arctan2(beacon_pose[1], beacon_pose[0])    
+    print('Measured range = %.2f, bearing = %.2f deg' % (range_measured, bearing_measured*180/np.pi))
     # TODO.  For each particle calculate its weight based on its pose,
     # the relative beacon pose, and the beacon location.
 
-    range_sigma = 0.1 + 0.2 * measured_range
-    bearing_sigma = 0.1 + 0.2 * abs(np.cos(measured_bearing))
+    range_sigma = 0.1 + 0.02 * range_measured
+    bearing_sigma = 0.1 + 0.02 * abs(np.cos(bearing_measured))
     print('Range sigma = %.2f, bearing sigma = %.2f' % (range_sigma, bearing_sigma))
 
     for m in range(M):
@@ -135,9 +135,8 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
         range_predicted = sqrt(r_x_b**2 + r_y_b**2)
         bearing_predicted = arctan2(r_y_b, r_x_b)
 
-
-        range_error = measured_range - range_predicted
-        bearing_error = angle_difference(measured_bearing, bearing_predicted)
+        range_error = range_measured - range_predicted
+        bearing_error = angle_difference(bearing_measured, bearing_predicted)
         bearing_error = wraptopi(bearing_error)
         #bearing_error = (measured_bearing - bearing_predicted + np.pi) % (2*np.pi) - np.pi
 
